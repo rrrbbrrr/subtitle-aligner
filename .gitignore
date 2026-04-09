@@ -1,0 +1,28 @@
+# OS files
+.DS_Store
+
+# Node / Frontend
+node_modules/
+dist/
+/frontend/dist/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+/backend/build/
+/backend/dist/
+/backend/venv/
+*.log
+
+# Build artifacts
+*.spec
+# Except the main one if you want to keep it in git
+!backend/音頻對齊字幕系統.spec
+
+# IDEs
+.vscode/
+.idea/

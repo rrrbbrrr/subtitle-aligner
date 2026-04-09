@@ -1,0 +1,10 @@
+node_modules/
+frontend/node_modules/
+frontend/.vite/
+**/__pycache__/
+**/*.pyc
+backend/venv/
+backend/.venv/
+*.egg-info/
+.DS_Store
+.git/
