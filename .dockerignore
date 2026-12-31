@@ -14,3 +14,6 @@
 !web/frontend/src/
 !web/frontend/src/**/*.tsx
 !web/frontend/src/**/*.css
+!web/frontend/src/**/*.ts
+!web/frontend/src/*.tsx
+!web/frontend/src/*.css

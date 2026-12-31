@@ -11,8 +11,8 @@
 4. 點擊「開始對齊」
 5. 下載 .srt 字幕檔
 
-## 技術架構
+## 部署
 
-- 後端：FastAPI + [Aeneas](https://github.com/readbeyond/aeneas) 強制對齊
-- 前端：React + TypeScript + Vite
-- 部署：Hugging Face Spaces（Docker）
+Space 使用根目錄 Dockerfile，在建置時下載指定版本的 Breeze INT8 模型並驗證權重。執行時由 faster-whisper 在 CPU 辨識，不需開啟 Vibe。中文對齊使用 ASR 錨點與 Silero VAD，必要時退回 Aeneas。請人工校對時間碼。
+
+公開容器固定啟用 RSUBTITLE_PUBLIC_DEPLOYMENT=1，停用共用紀錄 API。瀏覽器保留字幕紀錄，重新整理後須重新選取音檔。上傳內容送至伺服器處理，請勿上傳敏感資料。

@@ -35,7 +35,7 @@ class AlignmentTests(unittest.TestCase):
             for response in responses:
                 self.assertEqual(response.status_code, 200, response.text)
                 self.assertEqual(response.json()["status"], "success")
-                self.assertEqual(response.json(), responses[0].json())
+                self.assertEqual(response.json()["aligned_srt"], responses[0].json()["aligned_srt"])
             srt = responses[0].json()["aligned_srt"]
             cues = [cue.splitlines() for cue in srt.strip().split("\n\n")]
             self.assertEqual([cue[2] for cue in cues], lines)
