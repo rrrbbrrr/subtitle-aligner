@@ -1,5 +1,5 @@
 import type { DragEvent } from 'react';
-import { FileInfo } from '../hooks/useAligner';
+import type { FileInfo } from '../hooks/useAligner';
 
 interface FileUploadZoneProps {
   type: 'audio' | 'txt';
@@ -40,9 +40,9 @@ export function FileUploadZone({ type, file, onFileSet }: FileUploadZoneProps) {
       const input = document.createElement('input');
       input.type = 'file';
       input.accept = type === 'audio' ? 'audio/*' : '.txt';
-      input.onchange = (e: any) => {
-        if (e.target.files && e.target.files.length > 0) {
-          const selectedFile = e.target.files[0];
+      input.onchange = () => {
+        if (input.files && input.files.length > 0) {
+          const selectedFile = input.files[0];
           onFileSet({ name: selectedFile.name, fileObj: selectedFile });
         }
       };
