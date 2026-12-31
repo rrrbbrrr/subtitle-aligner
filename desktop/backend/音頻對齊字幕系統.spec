@@ -1,22 +1,19 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('../frontend/dist', 'frontend_dist'), ('/Users/rrrrrbbrrrrr/nltk_data', 'nltk_data')]
-binaries = []
-hiddenimports = ['torch', 'transformers', 'librosa', 'textgrid', 'parselmouth', 'nltk']
-tmp_ret = collect_all('praatio')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('g2p_en')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('g2pM')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
-tmp_ret = collect_all('aeneas')
-datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
+from pathlib import Path
+
+backend = Path(SPECPATH)
+datas, binaries, hiddenimports = collect_all("aeneas")
+datas.append((str(backend.parent / "frontend/dist"), "frontend_dist"))
+nltk_data = backend / "nltk_data"
+if nltk_data.is_dir():
+    datas.append((str(nltk_data), "nltk_data"))
 
 
 a = Analysis(
-    ['gui.py'],
-    pathex=[],
+    [str(backend / "gui.py")],
+    pathex=[str(backend.parent.parent)],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
