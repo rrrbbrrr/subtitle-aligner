@@ -1,16 +1,7 @@
----
-title: 自動上字
-emoji: 🎵
-colorFrom: blue
-colorTo: indigo
-sdk: docker
-pinned: false
-short_description: 語音強制對齊工具，上傳音訊與文字稿即可自動生成 SRT 字幕
----
 
 # 音頻對齊字幕
 
-網頁版不需安裝桌面 App，任何瀏覽器皆可使用。功能與原版 `.app` 完全相同。
+網頁版不需安裝桌面 App，任何瀏覽器皆可使用。網頁版僅接受上傳，不讀取本機路徑。
 
 ## 使用方式
 
