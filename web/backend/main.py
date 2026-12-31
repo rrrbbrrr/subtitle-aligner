@@ -19,9 +19,7 @@ from fastapi.responses import JSONResponse, FileResponse
 from pydantic import BaseModel
 from typing import Optional
 
-# Aeneas imports
-from aeneas.executetask import ExecuteTask
-from aeneas.task import Task
+from core.aligner import align
 
 app = FastAPI(
     title="自動上字 API",
@@ -64,45 +62,8 @@ async def align_subtitles(
             # 儲存文字稿到暫存目錄
             raw_text = await txt_file.read()
 
-            # NOTE: 自動偵測編碼，支援繁中常見的 Big5 / GBK
-            decoded_text = None
-            for encoding in ['utf-8', 'utf-8-sig', 'big5', 'gbk']:
-                try:
-                    decoded_text = raw_text.decode(encoding)
-                    break
-                except UnicodeDecodeError:
-                    continue
-            if not decoded_text:
-                decoded_text = raw_text.decode('utf-8', errors='ignore')
-
-            txt_in_path = os.path.join(temp_dir, "input_fixed.txt")
-            with open(txt_in_path, "w", encoding="utf-8") as f:
-                f.write(decoded_text)
-
-            srt_out_path = os.path.join(temp_dir, "output.srt")
-
-            # 執行 Aeneas 強制對齊
-            logging.info(f"Starting Aeneas alignment — language={language}")
-            config_string = f"task_language={language}|os_task_file_format=srt|is_text_type=plain"
-
-            task = Task(config_string=config_string)
-            task.audio_file_path_absolute = actual_audio_path
-            task.text_file_path_absolute = txt_in_path
-            task.sync_map_file_path_absolute = srt_out_path
-
-            ExecuteTask(task).execute()
-            task.output_sync_map_file()
-
-            if os.path.exists(srt_out_path):
-                with open(srt_out_path, "r", encoding="utf-8") as f:
-                    aligned_srt_content = f.read()
-
-                return JSONResponse(content={
-                    "status": "success",
-                    "aligned_srt": aligned_srt_content
-                })
-            else:
-                raise Exception("Aeneas output file was not found.")
+            srt = align(actual_audio_path, raw_text, language)
+            return JSONResponse(content={"status": "success", "aligned_srt": srt})
 
     except HTTPException:
         raise
@@ -112,7 +73,6 @@ async def align_subtitles(
 
 
 # NOTE: 在生產環境（Docker/HF Spaces）中，FastAPI 直接 serve 前端 build 產出
-# WORKDIR=/app，main.py 在 /app/backend/，所以 .. 往上一層到 /app/frontend/dist
 frontend_dist = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "dist")
 
 @app.get("/")

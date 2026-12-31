@@ -38,9 +38,7 @@ import threading
 # Global reference to pywebview window
 native_window = None
 
-# Aeneas imports
-from aeneas.executetask import ExecuteTask
-from aeneas.task import Task
+from core.aligner import align
 
 app = FastAPI(
     title="Audio Subtitle Alignment API (Aeneas)",
@@ -165,47 +163,11 @@ async def align_subtitles(
                 else:
                     raise HTTPException(status_code=400, detail="未提供有效的文字稿來源。")
 
-            srt_out_path = os.path.join(temp_dir, "output.srt")
-            
             with open(actual_txt_path, "rb") as f:
                 raw_text = f.read()
 
-            decoded_text = None
-            for encoding in ['utf-8', 'utf-8-sig', 'big5', 'gbk']:
-                try:
-                    decoded_text = raw_text.decode(encoding)
-                    break
-                except UnicodeDecodeError:
-                    continue
-            if not decoded_text:
-                decoded_text = raw_text.decode('utf-8', errors='ignore')
-
-            txt_in_path = os.path.join(temp_dir, "input_fixed.txt")
-            with open(txt_in_path, "w", encoding="utf-8") as f:
-                f.write(decoded_text)
-
-            # Execution logic using Aeneas
-            logging.info("Starting Aeneas Alignment...")
-            config_string = f"task_language={language}|os_task_file_format=srt|is_text_type=plain"
-            
-            task = Task(config_string=config_string)
-            task.audio_file_path_absolute = actual_audio_path
-            task.text_file_path_absolute = txt_in_path
-            task.sync_map_file_path_absolute = srt_out_path
-
-            ExecuteTask(task).execute()
-            task.output_sync_map_file()
-
-            if os.path.exists(srt_out_path):
-                with open(srt_out_path, "r", encoding="utf-8") as f:
-                    aligned_srt_content = f.read()
-                
-                return JSONResponse(content={
-                    "status": "success",
-                    "aligned_srt": aligned_srt_content
-                })
-            else:
-                raise Exception("Aeneas output file was not found.")
+            srt = align(actual_audio_path, raw_text, language)
+            return JSONResponse(content={"status": "success", "aligned_srt": srt})
 
     except HTTPException:
         raise  # NOTE: 直接往上拋，避免雙重包裝
