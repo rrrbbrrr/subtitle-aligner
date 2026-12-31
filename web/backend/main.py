@@ -51,8 +51,8 @@ from web.backend.schemas import (
 async def lifespan(_app: FastAPI):
     """管理 rSubtitle 內建 loopback ASR 引擎生命週期，關閉時確保停止 child process。"""
     if os.getenv("RSUBTITLE_AUTO_START_ENGINE", "1").strip() != "0":
-        bin_ready, model_ready, _, _ = _check_builtin_engine_files()
-        if bin_ready and model_ready:
+        bin_ready, model_ready, binary, _ = _check_builtin_engine_files()
+        if bin_ready and model_ready and binary and binary.name != "whisper-cli":
             try:
                 builtin_engine.ensure_started()
             except Exception as exc:
@@ -66,7 +66,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="rSubtitle 網頁版 API",
     description="語音轉錄、Aeneas + Silero VAD 強制對齊與字幕校對工作區服務。",
-    version="2.1.0",
+    version="2.1.1",
     lifespan=lifespan,
 )
 

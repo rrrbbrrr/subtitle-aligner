@@ -10,6 +10,15 @@ RUN npm ci
 COPY web/frontend/ ./
 RUN npm run build
 
+FROM debian:bookworm-slim AS whisper-builder
+RUN apt-get update && apt-get install -y --no-install-recommends cmake build-essential curl ca-certificates
+WORKDIR /src
+RUN curl -fsSL --retry 4 https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v1.8.2 -o src.tar.gz && \
+    echo 'bcee25589bb8052d9e155369f6759a05729a2022d2a8085c1aa4345108523077  src.tar.gz' | sha256sum -c - && \
+    tar xzf src.tar.gz --strip-components=1 && \
+    cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=OFF -DWHISPER_BUILD_TESTS=OFF && \
+    cmake --build build -j 3 --target whisper-cli
+
 # ── Stage 2: 後端 + 合併 ──
 FROM python:3.10-slim-bookworm
 
@@ -38,18 +47,17 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Only use the bundled ONNX weights, without PyTorch.
 RUN pip install --no-cache-dir --no-deps silero-vad==6.2.0
 
-# 複製後端程式碼
+ENV RSUBTITLE_ENGINE_BIN=/app/engine/whisper-cli RSUBTITLE_MODEL_PATH=/app/engine/breeze-asr-q5_k.bin \
+    RSUBTITLE_PUBLIC_DEPLOYMENT=1 RSUBTITLE_AUTO_START_ENGINE=0 ASR_OFFLINE_ONLY=1
+RUN mkdir -p /app/engine && \
+    curl --retry 4 -fsSL "https://huggingface.co/kusema/breeze-asr-ggml/resolve/d810a4b3eff1e357083458e809f9a817d5e5f7d1/breeze-asr-q5_k.bin" -o "$RSUBTITLE_MODEL_PATH" && \
+    echo "8efbf0ce8a3f50fe332b7617da787fb81354b358c288b008d3bdef8359df64c6  $RSUBTITLE_MODEL_PATH" | sha256sum -c -
+COPY --from=whisper-builder /src/build/bin/whisper-cli /app/engine/whisper-cli
+COPY --from=whisper-builder /src/LICENSE /app/engine/whisper-LICENSE
 COPY core/ ./core/
 COPY web/backend/ ./web/backend/
-
-# Standalone CPU runtime. Fetch only the pinned CT2 artifacts at build time.
-RUN pip install --no-cache-dir faster-whisper==1.2.1 ctranslate2==4.6.0
-ENV WHISPER_MODEL_DIR=/app/breeze RSUBTITLE_PUBLIC_DEPLOYMENT=1 ASR_OFFLINE_ONLY=1 HF_HUB_OFFLINE=1
-RUN mkdir -p "$WHISPER_MODEL_DIR" && cd "$WHISPER_MODEL_DIR" && \
-    for f in config.json tokenizer.json vocabulary.json preprocessor_config.json LICENSE model.bin; do \
-      curl --retry 4 -fsSL "https://huggingface.co/phate334/Breeze-ASR-25-int8-CT2/resolve/94e2fbe7140d7b8094e47352ad0e8a338c4317c6/$f" -o "$f" || exit 1; \
-    done && echo '2717d6523ece56561eac975d080e3d8d9e42dfb857de77f4c4a9c26069e48fce  model.bin' | sha256sum -c -
-RUN python -c "from core.vad import session; from web.backend.asr import _cpu_model; session(); _cpu_model()"
+RUN espeak -w /tmp/smoke.wav "Hello world" && \
+    python -c "from core.vad import session; from web.backend.asr import transcribe_audio; session(); assert transcribe_audio('/tmp/smoke.wav', 'eng')[2]"
 
 # HF Spaces 要求 port 7860
 EXPOSE 7860
