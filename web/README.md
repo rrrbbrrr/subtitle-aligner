@@ -1,18 +1,22 @@
+# rSubtitle 網頁版開發
 
-# 音頻對齊字幕
+一般使用及 Docker 部署請看[專案首頁](../README.md)。從儲存庫根目錄執行以下指令。原生開發環境需 Python 3.10、uv、Node.js 20、npm、FFmpeg、eSpeak 及其開發函式庫。
 
-網頁版不需安裝桌面 App，任何瀏覽器皆可使用。網頁版僅接受上傳，不讀取本機路徑。
+```sh
+uv venv --python 3.10
+source .venv/bin/activate
+uv pip install numpy==1.26.4 setuptools==59.8.0 wheel==0.43.0
+uv pip install --no-build-isolation aeneas==1.7.3.0
+uv pip install -r web/backend/requirements.txt httpx
+uv pip install --no-deps silero-vad==6.2.0
+(cd web/frontend && npm ci && npm run build)
+python -m unittest discover -s tests -v
+```
 
-## 使用方式
+Apple Silicon 使用 Homebrew 時，可在安裝 Aeneas 前執行 `export LIBRARY_PATH="$(brew --prefix espeak)/lib"`。
 
-1. 上傳音訊檔（.mp3 / .wav）
-2. 上傳純文字稿（.txt），支援 UTF-8 / Big5 / GBK 編碼
-3. 選擇對齊語言
-4. 點擊「開始對齊」
-5. 下載 .srt 字幕檔
+## 本機推論
 
-## 部署
+將 `RSUBTITLE_ENGINE_BIN` 設為 whisper-cli 的絕對路徑，`RSUBTITLE_MODEL_PATH` 設為 Breeze Q5_K 模型檔案的絕對路徑。原始碼版本、模型來源與校驗碼見 [Dockerfile](../Dockerfile)。執行 `python -m uvicorn web.backend.main:app --host 127.0.0.1 --port 7860`。
 
-Space 使用根目錄 Dockerfile，在建置時下載指定版本的 Breeze INT8 模型並驗證權重。執行時由 faster-whisper 在 CPU 辨識，不需開啟 Vibe。中文對齊使用 ASR 錨點與 Silero VAD，必要時退回 Aeneas。請人工校對時間碼。
-
-公開容器固定啟用 RSUBTITLE_PUBLIC_DEPLOYMENT=1，停用共用紀錄 API。瀏覽器保留字幕紀錄，重新整理後須重新選取音檔。上傳內容送至伺服器處理，請勿上傳敏感資料。
+原生本機開發模式可使用伺服器端紀錄。對外提供服務時務必設定 `RSUBTITLE_PUBLIC_DEPLOYMENT=1`，阻止共用紀錄讀寫。Docker 預設已啟用此限制。請勿將音訊、逐字稿、字幕、模型或金鑰提交到儲存庫。

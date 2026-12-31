@@ -1,6 +1,6 @@
 """Web-applicable ASR capability evaluation and inference adapters."""
 import atexit
-from functools import lru_cache
+import tempfile
 from collections import deque
 import importlib.util
 import json
@@ -370,7 +370,7 @@ def get_asr_capabilities() -> AsrCapabilitiesResponse:
     Never downloads weights or fakes availability.
     """
     api_url = os.getenv("ASR_API_URL", "").strip()
-    bin_ready, model_ready, _, model_path = _check_builtin_engine_files()
+    bin_ready, model_ready, bin_path, model_path = _check_builtin_engine_files()
     builtin_ready = bin_ready and model_ready
     has_faster_whisper = _has_module("faster_whisper")
     has_transformers = _has_module("transformers") and _has_module("torch")
@@ -381,7 +381,10 @@ def get_asr_capabilities() -> AsrCapabilitiesResponse:
     mlx_ready = has_mlx_whisper and _whisper_cache_has_any()
     ext_available, ext_ready, ext_name, ext_detail = _probe_external_api(api_url)
 
-    if builtin_ready:
+    cli = bool(bin_path and bin_path.name == "whisper-cli")
+    if builtin_ready and cli:
+        builtin_detail = "已就緒（Breeze Q5_K · whisper.cpp CPU）"
+    elif builtin_ready:
         builtin_detail = (
             "已就緒（內建引擎已於本機 loopback 運行）"
             if builtin_engine.is_running()
@@ -397,7 +400,7 @@ def get_asr_capabilities() -> AsrCapabilitiesResponse:
     engines: List[AsrEngineStatus] = [
         AsrEngineStatus(
             id="builtin-breeze",
-            name="內建 Breeze ASR (vibe-server)",
+            name="Breeze Q5_K (whisper.cpp)" if cli else "內建 Breeze ASR (vibe-server)",
             available=bin_ready,
             weights_ready=builtin_ready,
             recommended_model=model_path.name if model_path else DEFAULT_BUILTIN_MODEL_FILENAME,
@@ -426,7 +429,7 @@ def get_asr_capabilities() -> AsrCapabilitiesResponse:
             name="Whisper (faster-whisper / CTranslate2)",
             available=has_faster_whisper,
             weights_ready=faster_ready,
-            recommended_model="Breeze-ASR-25-INT8" if os.getenv("WHISPER_MODEL_DIR") else DEFAULT_WHISPER_MODEL,
+            recommended_model=DEFAULT_WHISPER_MODEL,
             taiwanese_note="適合 Docker / CPU / GPU 網頁部署；純台語易被轉成國語近音字，建議搭配校稿。",
             detail=(
                 "已就緒（偵測到 faster-whisper 與本機快取權重）"
@@ -474,19 +477,12 @@ class AsrUnavailableError(RuntimeError):
     """Raised when the requested ASR engine or its model weights are missing."""
 
 
-@lru_cache(maxsize=1)
-def _cpu_model():
-    from faster_whisper import WhisperModel
-    return WhisperModel(os.environ["WHISPER_MODEL_DIR"], device="cpu",
-                        compute_type="int8", cpu_threads=2, local_files_only=True)
-
-
 def _run_faster_whisper(audio_path: str, language: str, model_name: str) -> List[TranscriptSegment]:
     from faster_whisper import WhisperModel  # type: ignore
 
     whisper_lang = _to_iso639_1(language)
     local_only = os.getenv("ASR_OFFLINE_ONLY", "1") == "1"
-    model = _cpu_model() if os.getenv("WHISPER_MODEL_DIR") else WhisperModel(model_name or DEFAULT_WHISPER_MODEL, device="auto", compute_type="auto", local_files_only=local_only)
+    model = WhisperModel(model_name or DEFAULT_WHISPER_MODEL, device="auto", compute_type="auto", local_files_only=local_only)
     segments_iter, _ = model.transcribe(audio_path, language=whisper_lang, vad_filter=True, word_timestamps=True)
     return [
         TranscriptSegment(
@@ -616,8 +612,44 @@ def _post_openai_transcription(
     return [TranscriptSegment(start_ms=0, end_ms=1000, text=text)] if text else []
 
 
+def _run_whisper_cli(binary: Path, model: Path, audio: str, language: str) -> List[TranscriptSegment]:
+    """Read millisecond offsets from whisper.cpp. Keep each request isolated."""
+    with tempfile.TemporaryDirectory() as root:
+        wav = os.path.join(root, "input.wav")
+        output = Path(root) / "result"
+        _decode_to_16k_mono_wav(audio, wav)
+        proc = subprocess.run(
+            [str(binary), "-ng", "-t", "2", "-m", str(model), "-f", wav,
+             "-l", _to_iso639_1(language), "-ojf", "-of", str(output)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+            timeout=7200,
+        )
+        result = output.with_suffix(".json")
+        if proc.returncode or not result.exists():
+            raise AsrUnavailableError("Breeze Q5_K 轉錄未完成，請檢查音訊格式或稍後重試。")
+        payload = json.loads(result.read_text(encoding="utf-8", errors="replace"))
+
+    segments = []
+    for item in payload["transcription"]:
+        text = item["text"].strip()
+        start, end = item["offsets"]["from"], item["offsets"]["to"]
+        if not text or end <= start:
+            continue
+        words = []
+        for token in item.get("tokens", []):
+            stamp = token.get("offsets")
+            part = token["text"].strip()
+            if stamp and part and not part.startswith("[_") and start <= stamp["from"] < stamp["to"] <= end:
+                words.append(TranscriptWord(text=part, start_ms=stamp["from"], end_ms=stamp["to"]))
+        segments.append(TranscriptSegment(text=text, start_ms=start, end_ms=end, words=words))
+    return segments
+
+
 def _run_builtin_breeze(audio_path: str, language: str, model_name: str) -> List[TranscriptSegment]:
     """透過 rSubtitle 自管的內部 loopback vibe-server 執行 Breeze 語音轉錄。"""
+    binary, model = resolve_builtin_engine_paths()
+    if binary and binary.name == "whisper-cli" and model:
+        return _run_whisper_cli(binary, model, audio_path, language)
     port = builtin_engine.ensure_started()
     api_url = f"http://127.0.0.1:{port}/v1/audio/transcriptions"
     return _post_openai_transcription(
