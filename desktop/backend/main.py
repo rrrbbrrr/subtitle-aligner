@@ -39,6 +39,7 @@ import threading
 native_window = None
 
 from core.aligner import align
+from core.vad import NoSpeech
 
 app = FastAPI(
     title="Audio Subtitle Alignment API (Aeneas)",
@@ -169,6 +170,8 @@ async def align_subtitles(
             srt = align(actual_audio_path, raw_text, language)
             return JSONResponse(content={"status": "success", "aligned_srt": srt})
 
+    except NoSpeech as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except HTTPException:
         raise  # NOTE: 直接往上拋，避免雙重包裝
     except Exception as e:

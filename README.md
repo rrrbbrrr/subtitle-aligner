@@ -1,5 +1,5 @@
 ---
-title: 自動上字
+title: rSubtitle
 emoji: 🎵
 colorFrom: blue
 colorTo: indigo
@@ -8,7 +8,11 @@ pinned: false
 short_description: 語音強制對齊工具，上傳音訊與文字稿即可自動生成 SRT 字幕
 ---
 
-# 音頻字幕自動對齊系統
+# rSubtitle 2.1
+
+網頁版支援語音轉錄、逐字稿對齊、波形校稿與 SRT 匯出。公開 Space 使用 CPU 版 [Breeze-ASR-25 INT8](https://huggingface.co/phate334/Breeze-ASR-25-int8-CT2)，辨識結果可能和 Mac 版不同。上傳的音訊與逐字稿會送到 Space 處理，請勿上傳機密素材。歷史紀錄只保留於目前瀏覽器，使用共用電腦時請清除紀錄。
+
+## 既有專案結構
 
 桌面版與[網頁版](web/README.md)共用 `core/aligner.py`。提供音訊與一行一句的純文字稿，Aeneas 依原順序輸出 SRT。建議使用 UTF-8。沿用 UTF-8、UTF-8-SIG、Big5、GBK 的解碼順序，部分 GBK 位元組也能以 Big5 解碼，若出現亂碼請先轉為 UTF-8。
 
